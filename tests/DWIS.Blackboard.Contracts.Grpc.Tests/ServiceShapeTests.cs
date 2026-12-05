@@ -1,3 +1,4 @@
+using Google.Protobuf;
 using Google.Protobuf.Reflection;
 using Grpc.Core;
 
@@ -41,6 +42,24 @@ public sealed class ServiceShapeTests
         WatchRequest.Descriptor.FindFieldByName("fresh").FieldNumber.Should().Be(2);
         new RegisterRequest { Query = "q", Owner = "o" }.Watcher.Should().BeEmpty("a registration outside a watcher carries no watcher");
         new WatchRequest { Watcher = "rig-1" }.Fresh.Should().BeFalse("a stream resumed after a drop keeps the registrations");
+    }
+
+    [Fact]
+    public void A_prepare_and_a_removal_carry_their_caller()
+    {
+        // Decision D-82 (T-SEC-3), additive (D-48): a new field number on the prepare; the removal's request has the wire
+        // shape of a ManifestRef plus the caller, so a process still sending a ManifestRef is read with an empty caller.
+        FieldNames(PrepareRequest.Descriptor).Should().Equal("manifest_json", "origin", "caller");
+        PrepareRequest.Descriptor.FindFieldByName("caller").FieldNumber.Should().Be(3);
+        FieldNames(RemoveRequest.Descriptor).Should().Equal("provider", "name", "caller");
+        FieldNames(ManifestRef.Descriptor).Should().Equal("provider", "name");
+        Semantic.Descriptor.FindMethodByName("RemoveManifest").InputType.Should().Be(RemoveRequest.Descriptor);
+        new PrepareRequest { ManifestJson = "{}" }.Caller.Should().BeEmpty("the HTTP API in the lab and the hub send no caller");
+        var fromOldProcess = new ManifestRef { Provider = "SmartConnect", Name = "rig-signals" }.ToByteArray();
+        var read = RemoveRequest.Parser.ParseFrom(fromOldProcess);
+        read.Provider.Should().Be("SmartConnect");
+        read.Name.Should().Be("rig-signals");
+        read.Caller.Should().BeEmpty();
     }
 
     [Fact]

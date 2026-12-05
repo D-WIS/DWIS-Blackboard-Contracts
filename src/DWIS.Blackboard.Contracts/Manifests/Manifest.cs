@@ -5,18 +5,23 @@ namespace DWIS.Blackboard.Contracts.Manifests;
 /// <summary>
 /// A manifest as a provider sends it: the JSON shape of <c>DWIS.API.DTO.ManifestFile</c> 2.x
 /// (property names and nesting unchanged, decision D-43), as immutable records.
-/// Lists are never null; a missing or null list in the JSON reads as empty.
+/// Lists are never null; a missing or null list in the JSON reads as empty. <see cref="Provider"/> and
+/// <see cref="InjectionInformation"/> are never null either: a missing or null one reads as the defaults (the old
+/// DTOs serialise an explicit null; M6.13).
 /// </summary>
 public sealed record Manifest
 {
     /// <summary>Free name of the manifest.</summary>
     public string ManifestName { get; init; } = "";
 
-    /// <summary>Who provides the data.</summary>
-    public Provider Provider { get; init; } = new();
+    private readonly Provider _provider = new();
+    private readonly InjectionInformation _injectionInformation = new();
 
-    /// <summary>Namespace aliases and OPC UA settings used by the references.</summary>
-    public InjectionInformation InjectionInformation { get; init; } = new();
+    /// <summary>Who provides the data; a null reads as a provider without a name.</summary>
+    public Provider Provider { get => _provider; init => _provider = value ?? new(); }
+
+    /// <summary>Namespace aliases and OPC UA settings used by the references; a null reads as the default aliases.</summary>
+    public InjectionInformation InjectionInformation { get => _injectionInformation; init => _injectionInformation = value ?? new(); }
 
     private readonly IReadOnlyList<InjectedVariable> _injectedVariables = [];
     private readonly IReadOnlyList<InjectedNode> _injectedNodes = [];

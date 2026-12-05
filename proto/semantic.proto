@@ -12,7 +12,8 @@
 // - Errors are gRPC status codes: INVALID_ARGUMENT (a manifest that does not parse, a query that is not a
 //   SELECT, an id that does not match), NOT_FOUND (an unknown or expired staged manifest, a manifest that is
 //   not live, an unknown query), FAILED_PRECONDITION (the vocabulary not loaded yet), ABORTED (a vocabulary
-//   change in progress), RESOURCE_EXHAUSTED (the row or time limit of a query).
+//   change in progress), RESOURCE_EXHAUSTED (the row or time limit of a query), PERMISSION_DENIED (in the
+//   production profile, the caller is not bound to the provider of the manifest; decision D-82).
 // - Every call takes a deadline; the server stream of WatchQueries ends cleanly when the service stops, and
 //   the real-time process reconnects and registers its queries again (nothing is persisted, R-SEM-7).
 
@@ -37,7 +38,7 @@ service Semantic {
   // Drop a staged manifest that will not be committed.
   rpc AbortManifest (ManifestRef) returns (google.protobuf.Empty);
   // Remove a live manifest: its graphs and endpoints; then a round of the registered queries.
-  rpc RemoveManifest (ManifestRef) returns (RemoveResult);
+  rpc RemoveManifest (RemoveRequest) returns (RemoveResult);
   // Every live manifest with what the real-time process needs to rebuild its nodes after a restart (R-SEM-7).
   rpc ListManifests (google.protobuf.Empty) returns (ManifestList);
   // One SPARQL SELECT on the live description (the ResolveQuery facade), under the query limits (R-SEM-8).
@@ -71,6 +72,21 @@ message PrepareRequest {
   string manifest_json = 1;
   // Where the injection comes from: "local", or the hub site name (provenance).
   string origin = 2;
+  // Who asks (decision D-82, T-SEC-3): the identity of the session that sent the manifest, as the real-time
+  // process logs it: the user name of a UserName token, the subject common name of a certificate token,
+  // "anonymous" in the lab. Empty when the request comes from the HTTP API in the lab or from the hub.
+  // In the production profile the service refuses with PERMISSION_DENIED a caller the providers file does
+  // not bind to the manifest's provider. An update is a prepare of a manifest with the id of a live one.
+  string caller = 3;
+}
+
+// A removal: the manifest id and who asks. The same wire shape as ManifestRef plus the caller (additive,
+// decision D-48): a process that still sends a ManifestRef is read as a request with an empty caller.
+message RemoveRequest {
+  string provider = 1;
+  string name = 2;
+  // As in PrepareRequest (decision D-82).
+  string caller = 3;
 }
 
 // A provided variable the real-time process creates, with its validity flag (R-RT-4).
