@@ -9,7 +9,8 @@ public sealed class MessageRoundTripTests
     public static TheoryData<IMessage> Messages() =>
     [
         new ManifestRef { Provider = "SmartConnect", Name = "smartconnect-rig-signals" },
-        new PrepareRequest { ManifestJson = "{\"ManifestName\":\"x\"}", Origin = "local" },
+        new PrepareRequest { ManifestJson = "{\"ManifestName\":\"x\"}", Origin = "local", Caller = "smartconnect" },
+        new RemoveRequest { Provider = "SmartConnect", Name = "smartconnect-rig-signals", Caller = "CN-rig-client" },
         new PrepareResult
         {
             Manifest = new ManifestRef { Provider = "SmartConnect", Name = "smartconnect-rig-signals" },

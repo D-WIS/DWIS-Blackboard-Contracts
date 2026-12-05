@@ -95,6 +95,18 @@ public sealed class ManifestJsonTests
     }
 
     [Fact]
+    public void A_null_provider_or_injection_information_reads_as_the_defaults()
+    {
+        // The old DTOs serialise an explicit null for both (M6.13, note 64); the record never hands a null to the pipeline.
+        var manifest = ManifestJson.Parse("""{ "ManifestName": "x", "Provider": null, "InjectionInformation": null }""");
+
+        manifest.Provider.Should().Be(new Provider());
+        manifest.InjectionInformation.Should().Be(new InjectionInformation());
+        manifest.InjectionInformation.InjectedNodesNamespaceAlias.Should().Be("Nodes");
+        new Manifest { Provider = null!, InjectionInformation = null! }.Provider.Name.Should().BeEmpty();
+    }
+
+    [Fact]
     public void Malformed_json_throws_a_json_exception()
     {
         var act = () => ManifestJson.Parse("{ not json");

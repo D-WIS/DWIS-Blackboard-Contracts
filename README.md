@@ -15,7 +15,7 @@ One solution, `DWIS.Blackboard.Contracts.slnx`, .NET 10, with shared settings in
 | Project | Responsibility |
 |---|---|
 | `src/DWIS.Blackboard.Contracts` | the manifest DTOs (`Manifests.Manifest` and friends, the JSON shape of `DWIS.API.DTO` 2.x, read and written by `ManifestJson`; decision D-43) and the namespace translation `Namespaces` (specification 3.6) and the name rule `Names.IriSafe` (decision D-62: the characters an IRI cannot carry become underscores, the one rule for the service's IRIs and the process's namespaces and node ids); later the report model, the HTTP DTOs and the gRPC contract |
-| `src/DWIS.Blackboard.Configuration` | the five-layer configuration of both hosts (specification section 8) and the effective-configuration report with sources and masked secrets |
+| `src/DWIS.Blackboard.Configuration` | the five-layer configuration of both hosts (specification section 8) and the effective-configuration report with sources and masked secrets; the security pieces both hosts share (`Security`: the profile name of D-69, the deployment certificate's files of D-68, the providers file of D-82) |
 | `src/DWIS.Blackboard.Contracts.Grpc` | the gRPC contract of specification 3.3 (decision D-10): the client and server generated from `proto/semantic.proto`, the normative file, which the package also ships under `proto/` for other languages. The manifest and the report travel as JSON strings; ids, variables, endpoints and rows are typed fields |
 
 ## DWIS.Blackboard.Configuration
@@ -30,6 +30,14 @@ logger.LogInformation("{Report}", EffectiveConfiguration.Render(builder.Configur
 ```
 
 The report lists every value with the layer it came from and prints secrets (keys ending in `Password`, `Secret`, `Token`, `ApiKey`, `PrivateKey`, `ConnectionString`, `Credential`) as `***`. Secrets come from files named by settings, never from arguments.
+
+### Security pieces shared by both hosts
+
+`DWIS.Blackboard.Configuration.Security` holds what the real-time process and the semantic service used to keep in step by hand (specification section 7):
+
+- `SecurityProfiles.Parse` and `FromEnvironment`: `production` (the default) or `lab`, from `DWIS_PROFILE` or the host's `Profile` setting (decision D-69).
+- `CertificateOptions`: the PEM certificate, key and key-password files of the deployment certificate (Appendix E.2, decision D-68); `Load("RealTime:Certificate")` names the host's section in its refusals.
+- `ProviderBindings`: the providers file of T-SEC-3 (decision D-82), `{ "providers": [ { "name": "SmartConnect", "identities": [ "smartconnect" ] } ] }`, read once at start-up by both processes; `Allows(provider, identity, profile)` is true for everything in the lab and, in production, only for an identity the file binds to the provider.
 
 ## Building and testing
 
