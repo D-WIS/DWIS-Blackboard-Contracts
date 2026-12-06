@@ -4,7 +4,7 @@ Part of DWIS Blackboard Rig Edition (GitHub topic `dwis-blackboard-rig-edition`)
 
 **Holds:** the gRPC protobuf files, the HTTP DTOs, the report model, the namespace translation function, and the configuration library `DWIS.Blackboard.Configuration`.
 
-**Produces:** NuGet packages `DWIS.Blackboard.Contracts`, `DWIS.Blackboard.Configuration` and `DWIS.Blackboard.Contracts.Grpc`, `1.0.0-edge.<run>` from every merge to `main`, versioned from tags.
+**Produces:** NuGet packages `DWIS.Blackboard.Contracts`, `DWIS.Blackboard.Configuration` and `DWIS.Blackboard.Contracts.Grpc`, `1.0.0-edge.<run>` from every merge to `main`, and the released versions from tags (`v1.0.0-alpha.1` gives `1.0.0-alpha.1`), each with a GitHub release page.
 
 **Depends on:** nothing.
 
@@ -55,6 +55,17 @@ dotnet test DWIS.Blackboard.Contracts.slnx -c Release --no-build --report-trx --
 Trunk-based (specification 10.2 in the design repository): branch from `main` as `feature/…`, `fix/…` or `chore/…`, open a pull request early, one approval and green CI, squash merge. Releases are git tags `vX.Y.Z[-alpha.N]` on `main`. The Blackboard API stays at version 2; Rig Edition artefacts start at 1.0.0.
 
 Work items live as issues with milestones M1 to M6 and are tracked on the organisation project [Rig Edition](https://github.com/orgs/D-WIS/projects/5).
+
+## Cutting a release
+
+A release is a tag on `main` (specification 10.2 and 10.3, decision D-81); the owner pushes it. `.github/workflows/release.yml` does the rest: it builds and tests the tagged commit, packs the three packages with the tag's version, pushes them to nuget.org with trusted publishing (the same login as the `edge` packages of `merge-main.yml`) and creates the GitHub release on the tag, with the notes generated from the pull requests merged since the previous tag and the packages attached. A version with a prerelease part (`1.0.0-alpha.1`) makes a prerelease page. A tag that is not on `main` fails the workflow.
+
+```powershell
+git tag v1.0.0-alpha.1 main
+git push origin v1.0.0-alpha.1
+```
+
+The order across the repositories, one tag each, the same version: Contracts first; then Semantic and RealTime, each with its Contracts pin in `Directory.Packages.props` bumped to the released version in a pull request before the tag; then Tests, whose release runs the suites against the tagged images; then DevKit; the Design repository last. A dry run pushes nothing and creates no release: Actions, Release, "Run workflow" with a version, or any pull request that changes `release.yml`, which runs it with `0.0.0-pr.<run>`. The packages of a dry run are in the run's artifacts.
 
 ## Licence
 
