@@ -1,0 +1,113 @@
+name: Release
+# The release from a tag (M6.0, Contracts #21; specification 10.2 and 10.3, decision D-81): the owner pushes a tag
+# vX.Y.Z[-alpha.N] on main; this workflow builds and tests at that commit, packs the three packages with the tag's
+# version, pushes them to nuget.org with trusted publishing (as merge-main.yml does for the edge versions) and creates
+# the GitHub release on the tag with the notes generated from the merged pull requests and the packages attached.
+# A prerelease version (one with a "-" part, 1.0.0-alpha.1) makes a prerelease page.
+#
+# Dry runs push nothing and create no release: "Run workflow" with a version, and every pull request that changes this
+# file (the version is then 0.0.0-pr.<run>), so the pull request that changes the release proves it.
+on:
+  push:
+    tags: ["v*"]
+  pull_request:
+    branches: [main]
+    paths: [".github/workflows/release.yml"]
+  workflow_dispatch:
+    inputs:
+      version:
+        description: "The version to pack as a dry run, 1.0.0-alpha.1 (nothing is pushed)"
+        required: true
+        type: string
+permissions:
+  contents: read
+concurrency:
+  group: release-${{ github.ref }}
+  cancel-in-progress: false
+jobs:
+  release:
+    name: ${{ github.event_name == 'push' && 'Pack, push and release' || 'Dry run, pack only' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    permissions:
+      contents: write   # the release page and its assets (a tag push only; a dry run writes nothing)
+      id-token: write   # trusted publishing on nuget.org
+    steps:
+      - uses: actions/checkout@v7
+      - name: The version
+        id: version
+        env:
+          EVENT: ${{ github.event_name }}
+          INPUT_VERSION: ${{ inputs.version }}
+          RUN_NUMBER: ${{ github.run_number }}
+        run: |
+          case "$EVENT" in
+            push) version="${GITHUB_REF_NAME#v}" ;;
+            workflow_dispatch) version="${INPUT_VERSION#v}" ;;
+            *) version="0.0.0-pr.${RUN_NUMBER}" ;;
+          esac
+          if ! printf '%s' "$version" | grep -Eq '^[0-9]+\.[0-9]+\.[0-9]+(-[0-9A-Za-z.-]+)?$'; then
+            echo "'$version' is not a version: the tag is vX.Y.Z or vX.Y.Z-alpha.N (specification 10.2)"
+            exit 1
+          fi
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+          case "$version" in *-*) echo "prerelease=true" >> "$GITHUB_OUTPUT" ;; *) echo "prerelease=false" >> "$GITHUB_OUTPUT" ;; esac
+          if [ "$EVENT" = push ]; then echo "version $version: a release"; else echo "version $version: a dry run, nothing pushed"; fi
+      - name: The tag is on main
+        if: github.event_name == 'push'
+        run: |
+          git fetch --no-tags --depth=200 origin main
+          git merge-base --is-ancestor "$GITHUB_SHA" origin/main || { echo "the tag $GITHUB_REF_NAME is not on main: a release is a tag on main (specification 10.2)"; exit 1; }
+      - uses: actions/setup-dotnet@v6
+        with:
+          dotnet-version: 10.0.x
+      - name: Restore
+        run: dotnet restore DWIS.Blackboard.Contracts.slnx
+      - name: Build
+        run: dotnet build DWIS.Blackboard.Contracts.slnx -c Release --no-restore -p:Version="${{ steps.version.outputs.version }}"
+      - name: Test
+        run: dotnet test DWIS.Blackboard.Contracts.slnx -c Release --no-build -p:Version="${{ steps.version.outputs.version }}" --report-trx --results-directory TestResults
+      - name: Upload test results
+        if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: test-results-${{ steps.version.outputs.version }}
+          path: TestResults
+          if-no-files-found: ignore
+      - name: Pack
+        run: dotnet pack DWIS.Blackboard.Contracts.slnx -c Release --no-build -o artifacts/packages -p:Version="${{ steps.version.outputs.version }}" -p:PackageVersion="${{ steps.version.outputs.version }}"
+      - name: Upload packages
+        uses: actions/upload-artifact@v7
+        with:
+          name: nuget-packages-${{ steps.version.outputs.version }}
+          path: artifacts/packages/*.nupkg
+          if-no-files-found: error
+      - name: Authenticate to NuGet.org with trusted publishing
+        if: github.event_name == 'push' && vars.NUGET_PUSH == 'true'
+        id: nuget-login
+        uses: NuGet/login@v1
+        with:
+          user: ${{ secrets.NUGET_USER }}
+      - name: Push the packages
+        if: github.event_name == 'push' && vars.NUGET_PUSH == 'true'
+        env:
+          NUGET_API_KEY: ${{ steps.nuget-login.outputs.NUGET_API_KEY }}
+        run: |
+          for p in artifacts/packages/*.nupkg; do
+            dotnet nuget push "$p" --api-key "$NUGET_API_KEY" --source https://api.nuget.org/v3/index.json --skip-duplicate
+          done
+      - name: Create the GitHub release
+        if: github.event_name == 'push'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          VERSION: ${{ steps.version.outputs.version }}
+          PRERELEASE: ${{ steps.version.outputs.prerelease }}
+        run: |
+          flags=""
+          [ "$PRERELEASE" = true ] && flags="--prerelease"
+          gh release create "$GITHUB_REF_NAME" artifacts/packages/*.nupkg --verify-tag --title "Contracts $VERSION" --generate-notes $flags
+      - name: Dry run done
+        if: github.event_name != 'push'
+        env:
+          VERSION: ${{ steps.version.outputs.version }}
+        run: echo "dry run of version $VERSION done, built, tested and packed; nothing pushed, no release created"
