@@ -28,8 +28,20 @@ public sealed class ServiceShapeTests
         FieldNames(CommitRequest.Descriptor).Should().Equal("manifest", "endpoints");
         FieldNames(VariableEndpoint.Descriptor).Should().Equal("variable_id", "endpoint_url", "namespace_uri", "node_id");
         FieldNames(ProvidedVariable.Descriptor).Should().Equal("variable_id", "data_type", "rank", "dimensions", "initial_value", "validity_variable_id");
-        FieldNames(QueryDiff.Descriptor).Should().Equal("query_id", "variables", "added", "removed", "at");
+        FieldNames(QueryDiff.Descriptor).Should().Equal("query_id", "variables", "added", "removed", "at", "ordered");
         FieldNames(ManifestSummary.Descriptor).Should().Contain(["manifest", "variables", "endpoints"], "the rebuild after a restart needs them (R-SEM-7)");
+    }
+
+    [Fact]
+    public void An_ordered_query_says_so_in_its_snapshot_and_a_change_of_order_travels_as_the_full_order()
+    {
+        // Decision D-92, additive (D-48): new field numbers, so a process built before them still talks to the service.
+        FieldNames(QuerySnapshot.Descriptor).Should().Equal("query_id", "variables", "rows", "ordered");
+        QuerySnapshot.Descriptor.FindFieldByName("ordered").FieldNumber.Should().Be(4);
+        QueryDiff.Descriptor.FindFieldByName("ordered").FieldNumber.Should().Be(6);
+        QueryDiff.Descriptor.FindFieldByName("ordered").IsRepeated.Should().BeTrue("the full order is a list of rows; empty means the order did not move");
+        new QuerySnapshot { QueryId = 1 }.Ordered.Should().BeFalse("a query without ORDER BY is the default");
+        new QueryDiff { QueryId = 1 }.Ordered.Should().BeEmpty();
     }
 
     [Fact]

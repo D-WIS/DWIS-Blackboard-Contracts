@@ -52,7 +52,7 @@ public sealed class MessageRoundTripTests
             Sentences = { new Sentence { Subject = "http://d-wis.org/SmartConnect/spp#01", Verb = "http://d-wis.org/HasDynamicValue", Object = "http://d-wis.org/SmartConnect/Variables/SmartConnect.spp" } },
         },
         new RegisterRequest { Query = "SELECT ?s WHERE { ?s ?p ?o }", Owner = "session 7", Watcher = "rig-1" },
-        new QuerySnapshot { QueryId = 3, Variables = { "s" }, Rows = { new Row { Values = { "http://d-wis.org/a" } } } },
+        new QuerySnapshot { QueryId = 3, Variables = { "s" }, Rows = { new Row { Values = { "http://d-wis.org/a" } } }, Ordered = true },
         new UnregisterRequest { Query = "q", Owner = "session 7" },
         new UnregisterResult { Released = true, QueryId = 3 },
         new OwnerRef { Owner = "session 7" },
@@ -65,6 +65,7 @@ public sealed class MessageRoundTripTests
             Added = { new Row { Values = { "http://d-wis.org/b" } } },
             Removed = { new Row { Values = { "http://d-wis.org/a" } } },
             At = Timestamp.FromDateTime(DateTime.UtcNow),
+            Ordered = { new Row { Values = { "http://d-wis.org/b" } }, new Row { Values = { "http://d-wis.org/c" } } },
         },
         new VocabularyInfo { Version = "2026-10-14", VocabularyGraph = "http://d-wis.org/vocabulary/2026-10-14", UnitsGraph = "http://d-wis.org/units/2026-10-14", Loaded = true, RegisteredQueries = 2 },
     ];
