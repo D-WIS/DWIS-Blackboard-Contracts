@@ -203,7 +203,11 @@ message RegisterRequest {
 message QuerySnapshot {
   int32 query_id = 1;
   repeated string variables = 2;
+  // The rows in the order the store answered them: the order of the query's ORDER BY when it has one.
   repeated Row rows = 3;
+  // True when the query has an ORDER BY clause (decision D-92): the order of its rows has a meaning, and a
+  // diff of this query carries the full order (QueryDiff.ordered) when the order changed.
+  bool ordered = 4;
 }
 
 message UnregisterRequest {
@@ -239,9 +243,15 @@ message WatchRequest {
 message QueryDiff {
   int32 query_id = 1;
   repeated string variables = 2;
+  // The rows in the new answer that were not in the old one, in the order of the new answer.
   repeated Row added = 3;
   repeated Row removed = 4;
   google.protobuf.Timestamp at = 5;
+  // All the rows of the new answer, in its order (decision D-92, the old server's pull request 12). Filled only
+  // for a query with an ORDER BY, and only when taking the removed rows out and putting the added rows at the
+  // end would not give that order: a change of order alone, or a new row that does not come last. Empty
+  // otherwise. A diff with only this field filled is a change (the order moved), not an empty diff.
+  repeated Row ordered = 6;
 }
 
 message VocabularyInfo {
